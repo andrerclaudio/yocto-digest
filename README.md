@@ -1,53 +1,69 @@
 # YOCTO-DIGEST
 
-`yocto-digest` is a ***work-in-progress*** project, intended to provide support  
-for some specifics boards (BSP files) and recipes to take advantage of those boards.
+`yocto-digest` holds the container used to build Yocto images.
 
-## Models that are supported by this project, so far:
-* [NXP i.MX 8M Nano](https://www.nxp.com/design/design-center/development-boards-and-designs/i-mx-evaluation-and-development-boards/evaluation-kit-for-the-i-mx-8m-nano-applications-processor:8MNANOD4-EVK)
+This branch (`wrynose`) targets **Yocto 6.0 Wrynose** (LTS).  
+The board layers (NXP i.MX 8M Nano, ST STM32MP135F and Raspberry Pi Zero 2W) and their flashing notes are on the `scarthgap` branch.
 
-* [ST STM32MP135F](https://www.st.com/en/evaluation-tools/stm32mp135f-dk.html#st_all-features_sec-nav-tab)
+## Folder layout
 
-* [Raspberry Pi Zero 2W](https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/)
+Everything lives under `~/Yocto`, which is mounted in the container as `/home/builder/host`:
 
-## How to flash the images to SDcard (all boards):
-
-### ST board
-
-Go to `scripts` folder (which is downloaded with all the other the image artifacts) and execute:
-
-```bash
-SDCARD_SIZE=1536 DEVICE=mmcblk0 ./create_sdcard_from_flashlayout.sh --force-rootfs ../flashlayout_st-custom-img-weston/optee/FlashLayout_sdcard_stm32mp135f-dk-optee.tsv
 ```
-_Note:  
-`SDCARD_SIZE` is the size you want to force the image generated. If it is less the necessary for your device, then an error will be raised in the process. ***This field is not mandatory***.  
-`DEVICE` is where the SDcard you are using to write the image files.  
-`st-custom-img-weston` is the name image and will follow your compilation.  
-
-And then, follow the steps `./create_sdcard_from_flashlayout.sh` script will print for you on the screen.  
-
-### NXP board
-
-Go to `ìmage` folder where the images artifacts are located and execute:  
-
-```bash
-zstd -df nxp-custom-img-base-imx8mnevk.rootfs.wic.zst -o ./nxp-custom-img-base.wic  
-sudo umount `lsblk --list | grep mmcblk0 | grep part | gawk '{ print $7 }' | tr '\n' ' '`
-sudo dd if=nxp-custom-img-base.wic of=/dev/mmcblk0 bs=4k conv=fsync status=progress && sync
-```  
-_Note:  
-`nxp-custom-img-base` is the name image and will follow your compilation.  
-`mmcblk0` is where the SDcard you are using to write the image files.   
-`nxp-custom-img-base.wic` is the output name from zstd command and must be ***.wic*** extension.  
-
-### Raspberry Zero 2W
-
-Go to `ìmage` folder where the images artifacts are located and execute:  
-
-```bash
-sudo umount `lsblk --list | grep mmcblk0 | grep part | gawk '{ print $7 }' | tr '\n' ' '`
-bzcat rasp-custom-img-base-raspberrypi0-2w-64.rootfs.wic.bz2 | sudo dd of=/dev/mmcblk0 bs=8M conv=fdatasync status=progress  
+~/Yocto
+├── layers/                         # bitbake, openembedded-core, meta-yocto, meta-openembedded, meta-raspberrypi
+├── shared/                         # downloads, sstate-cache and persistent, shared by all builds
+├── build-qemu-wrynose-6.0.5-rpm/   # build folder
+└── yocto-digest/                   # this repo
 ```
+
 _Note:  
-`mmcblk0` is where the SDcard you are using to write the image files.   
-`rasp-custom-img-base-raspberrypi0-2w-64.rootfs.wic.bz2` is the output name from zstd command and must be ***.wic.bz2*** extension.  
+Each build folder points to `shared/` through `SHARED_DRIVE_PATH` in its `conf/site.conf`.
+
+## Layers
+
+| Repo | Wrynose version |
+|---|---|
+| bitbake | tag `yocto-6.0.5` (branch `2.18`) |
+| openembedded-core | tag `yocto-6.0.5` (branch `wrynose`) |
+| meta-yocto | tag `yocto-6.0.5` (branch `wrynose`) |
+| meta-openembedded | branch `wrynose` |
+| meta-raspberrypi | branch `wrynose` |
+
+Clone them and switch to Wrynose:
+
+```bash
+mkdir -p ~/Yocto/layers && cd ~/Yocto/layers
+git clone https://github.com/openembedded/bitbake.git
+git clone https://github.com/openembedded/openembedded-core.git
+git clone https://github.com/yoctoproject/meta-yocto.git
+git clone https://github.com/openembedded/meta-openembedded.git
+git clone https://github.com/agherzan/meta-raspberrypi.git
+
+for d in bitbake openembedded-core meta-yocto; do git -C $d switch --detach yocto-6.0.5; done
+for d in meta-openembedded meta-raspberrypi; do git -C $d switch wrynose; done
+```
+
+## Container
+
+`Container/yocto.Containerfile` uses Ubuntu 26.04 LTS and installs the host packages from the
+[Yocto 6.0 system requirements](https://docs.yoctoproject.org/6.0.5/ref-manual/system-requirements.html).
+It runs as the user `builder` (UID 1000).
+
+Build the image:
+
+```bash
+cd ~/Yocto/yocto-digest/Container
+podman build -f ./yocto.Containerfile --tag "yocto" .
+```
+
+## Building an image
+
+```bash
+podman run -it --rm --userns=keep-id:uid=1000,gid=1000 --security-opt label=disable --hostname buildserver \
+    -v $HOME/Yocto/:/home/builder/host -v $HOME/Yocto/shared/:/home/builder/host/shared \
+    yocto:latest /bin/bash -lc "source layers/openembedded-core/oe-init-build-env build-qemu-wrynose-6.0.5-rpm && bitbake core-image-base"
+```
+
+_Note:  
+Leave out the `/bin/bash -lc "..."` part to get a shell inside the container instead.

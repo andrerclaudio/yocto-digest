@@ -1,10 +1,10 @@
-# Use Ubuntu 24.04 LTS as a stable base image
-FROM ubuntu:24.04
+# Use Ubuntu 26.04 LTS as a stable base image
+FROM ubuntu:26.04
 
 # Metadata labels following OCI conventions
 LABEL org.opencontainers.image.authors="Andre Ribeiro <andre.ribeiro.srs@gmail.com>" \
     org.opencontainers.image.license="MIT" \
-    org.opencontainers.image.version="1.1"
+    org.opencontainers.image.version="2.0"
 
 # Ensure apt is non-interactive
 ARG DEBIAN_FRONTEND=noninteractive
@@ -17,7 +17,7 @@ RUN apt-get update && \
     apt-get upgrade -y && \
     apt-get install -y --no-install-recommends \
     build-essential chrpath cpio debianutils diffstat file gawk gcc git \
-    iputils-ping libacl1 libcrypt-dev locales lz4 \
+    iputils-ping libacl1 libcrypt-dev locales \
     python3 python3-git python3-jinja2 python3-pexpect python3-pip python3-subunit \
     python3-websockets \
     socat texinfo unzip wget xz-utils zstd efitools && \
@@ -38,7 +38,7 @@ ARG TZ=America/Argentina/Buenos_Aires
 ENV TZ=${TZ}
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 
-# Ubuntu 24.04 reserves UID 1000 for a default 'ubuntu' user.
+# Ubuntu 26.04 reserves UID 1000 for a default 'ubuntu' user.
 ENV USER_NAME=builder
 RUN usermod -l ${USER_NAME} -d /home/${USER_NAME} -m ubuntu && groupmod -n ${USER_NAME} ubuntu
 

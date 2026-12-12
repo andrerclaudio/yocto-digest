@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT
-define KFEATURE_DESCRIPTION "Give support to NETDEV Led Triggers"
-define KFEATURE_COMPATIBILITY board
-
-kconf hardware support-netdev.cfg
